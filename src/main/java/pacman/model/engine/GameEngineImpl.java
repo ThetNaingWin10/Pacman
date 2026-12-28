@@ -17,6 +17,7 @@ import pacman.model.level.LevelImpl;
 import pacman.model.maze.Maze;
 import pacman.model.maze.MazeCreator;
 import pacman.model.maze.MazeGenerator;
+import pacman.util.SoundManager;
 
 
 import java.util.ArrayList;
@@ -151,6 +152,7 @@ public class GameEngineImpl implements GameEngine, Subject {
         showingReady = true; // Set to show the READY message
         readyCounter = 0;    // Reset the ready counter
         notifyObservers();
+        SoundManager.playTheme();
     }
 
     private void startLevel() {
@@ -225,6 +227,7 @@ public class GameEngineImpl implements GameEngine, Subject {
         showingReady = true;
         readyCounter = 0;
         notifyObservers();  // Notify observers to show READY! again
+        SoundManager.playTheme();
     }
 
     public void resetGameAfterCollision() {
@@ -234,6 +237,7 @@ public class GameEngineImpl implements GameEngine, Subject {
 
         // Reset the level and positions of ghosts and Pac-Man
         maze.reset();  // Reset all entities to their starting positions
+        SoundManager.playTheme();
     }
 
     @Override

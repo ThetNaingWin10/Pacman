@@ -19,6 +19,7 @@ import pacman.model.entity.staticentity.StaticEntity;
 import pacman.model.entity.staticentity.collectable.Collectable;
 import pacman.model.entity.staticentity.collectable.Pellet;
 import pacman.model.maze.Maze;
+import pacman.util.SoundManager;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -254,6 +255,7 @@ public class LevelImpl implements Level {
         numLives--;
 //        System.out.println("Lives remaining: " + numLives);
         subject.notifyObservers();
+        SoundManager.playDeath();
 
         if (numLives > 0) {
             maze.reset();
@@ -301,6 +303,9 @@ public class LevelImpl implements Level {
                 for (Ghost ghost : this.ghosts) {
                     ghost.setGhostMode(GhostMode.FRIGHTENED);
                 }
+                SoundManager.playPowerPelletEaten();
+            } else {
+                SoundManager.playPelletEaten();
             }
 
             // Notify observers about the score change
@@ -312,6 +317,7 @@ public class LevelImpl implements Level {
     public void handleGhostEaten(Ghost ghost) {
         score += GHOST_EATEN_POINTS;
         subject.notifyObservers();
+        SoundManager.playGhostEaten();
 
         // Send the ghost straight back to its starting position and restore its
         // (non-frightened) mode, rather than modelling an "eyes returning home"
