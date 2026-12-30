@@ -64,7 +64,7 @@ public class GhostImpl implements Ghost {
         this.possibleDirections = new HashSet<>();
         this.targetCorner = targetCorner;
         this.personality = personality;
-        this.targetLocation = getTargetLocation();
+        this.targetLocation = PathFinder.resolveReachableTarget(getTargetLocation());
     }
 
     @Override
@@ -92,7 +92,7 @@ public class GhostImpl implements Ghost {
     private void updateDirection() {
         // Ghosts update their target location when they reach an intersection
         if (Maze.isAtIntersection(this.possibleDirections)) {
-            this.targetLocation = getTargetLocation();
+            this.targetLocation = PathFinder.resolveReachableTarget(getTargetLocation());
         }
 
         this.currentDirection = selectDirection(possibleDirections);
@@ -316,7 +316,7 @@ public class GhostImpl implements Ghost {
         this.boundingBox.setTopLeft(startingPosition);
 
         // Reset the target location based on the current mode
-        this.targetLocation = getTargetLocation();
+        this.targetLocation = PathFinder.resolveReachableTarget(getTargetLocation());
 
     }
 

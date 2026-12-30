@@ -26,42 +26,91 @@ public final class PathFinder {
 
     private static final int[][] NEIGHBOUR_DELTAS = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
 
-    // Hard safety cap on tiles explored. Tiles outside the generated maze
-    // are never recorded as walls (isOpen() has nothing to say no with), so
-    // if a target lands outside the maze's bounds the search would otherwise
-    // keep expanding into that unbounded exterior forever - this guarantees
-    // termination regardless, while comfortably exceeding any real maze's
-    // actual open-tile count.
+    // Hard safety cap on tiles explored. Guards against the unlikely case of
+    // a genuinely unreachable (but in-bounds and open) tile, e.g. a maze
+    // generation bug - BFS would otherwise exhaust every open tile in the
+    // maze before giving up, which is still bounded but needlessly slow.
     private static final int MAX_TILES_EXPLORED = 4000;
 
     private PathFinder() {
     }
 
     /**
-     * Shortest path distance, in the same pixel units as
-     * {@link Vector2D#calculateEuclideanDistance}, from {@code from} to
-     * {@code to}, routed through the maze's open tiles.
+     * The nearest open, in-bounds tile to {@code target} - {@code target}
+     * itself if it's already one.
      *
      * A ghost's computed target (e.g. Pinky's "ahead of Pac-Man" or Inky's
      * reflection off Blinky) can land outside the maze or inside a wall, by
-     * design - it's an aiming point, not always a literal destination. In
-     * that case this returns the shortest path to the open tile nearest
-     * that target, plus the remaining straight-line gap, so such targets
-     * still steer the ghost sensibly instead of breaking the comparison.
+     * design - it's an aiming point, not always a literal destination.
+     * Resolving it to a single real tile up front, rather than letting each
+     * candidate direction separately approximate "closest reachable point"
+     * during its own search, keeps every direction being compared against
+     * the same destination - otherwise two directions can each converge on
+     * a different stand-in tile and tie/alternate forever, which showed up
+     * as ghosts (Pinky especially) pacing back and forth instead of
+     * closing in.
+     */
+    public static Vector2D resolveReachableTarget(Vector2D target) {
+        if (target == null) {
+            // Frightened mode's target is Pac-Man's position, which is null
+            // until the first tick reports it - leave it null rather than
+            // invent a destination.
+            return null;
+        }
+
+        Maze maze = Maze.getInstance();
+        int targetX = toTile(target.getX());
+        int targetY = toTile(target.getY());
+
+        if (maze.isOpen(targetX, targetY)) {
+            return target;
+        }
+
+        int width = maze.getWidthTiles();
+        int height = maze.getHeightTiles();
+        if (width <= 0 || height <= 0) {
+            return target;
+        }
+
+        Vector2D nearest = target;
+        double bestDistance = Double.MAX_VALUE;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (!maze.isOpen(x, y)) {
+                    continue;
+                }
+                Vector2D tileCenter = tileCenter(x, y);
+                double distance = Vector2D.calculateEuclideanDistance(tileCenter, target);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    nearest = tileCenter;
+                }
+            }
+        }
+        return nearest;
+    }
+
+    /**
+     * Shortest path distance, in the same pixel units as
+     * {@link Vector2D#calculateEuclideanDistance}, from {@code from} to
+     * {@code to}, routed through the maze's open tiles. {@code to} should
+     * already be a reachable tile - see {@link #resolveReachableTarget}.
      */
     public static double tileDistance(Vector2D from, Vector2D to) {
         Maze maze = Maze.getInstance();
         int startX = toTile(from.getX());
         int startY = toTile(from.getY());
+        int targetX = toTile(to.getX());
+        int targetY = toTile(to.getY());
+
+        if (startX == targetX && startY == targetY) {
+            return 0;
+        }
 
         Set<Long> visited = new HashSet<>();
         Queue<int[]> queue = new ArrayDeque<>();
         visited.add(key(startX, startY));
         queue.add(new int[]{startX, startY, 0});
-
-        double best = tileEstimate(startX, startY, 0, to);
-        int targetX = toTile(to.getX());
-        int targetY = toTile(to.getY());
 
         while (!queue.isEmpty() && visited.size() < MAX_TILES_EXPLORED) {
             int[] current = queue.poll();
@@ -69,35 +118,31 @@ public final class PathFinder {
             int y = current[1];
             int steps = current[2];
 
-            if (x == targetX && y == targetY) {
-                // Exact target tile reached: BFS already guarantees this is
-                // the shortest possible path, so no later tile can beat it.
-                return steps * (double) MazeCreator.RESIZING_FACTOR;
-            }
-
             for (int[] delta : NEIGHBOUR_DELTAS) {
                 int nx = x + delta[0];
                 int ny = y + delta[1];
+                if (nx == targetX && ny == targetY) {
+                    // BFS already guarantees this is the shortest possible path.
+                    return (steps + 1) * (double) MazeCreator.RESIZING_FACTOR;
+                }
                 long nKey = key(nx, ny);
                 if (visited.contains(nKey) || !maze.isOpen(nx, ny)) {
                     continue;
                 }
                 visited.add(nKey);
-                int nSteps = steps + 1;
-                queue.add(new int[]{nx, ny, nSteps});
-                best = Math.min(best, tileEstimate(nx, ny, nSteps, to));
+                queue.add(new int[]{nx, ny, steps + 1});
             }
         }
 
-        return best;
+        // Unreachable (shouldn't happen in a connected maze): treat as
+        // arbitrarily far rather than breaking the comparison.
+        return Double.MAX_VALUE;
     }
 
-    private static double tileEstimate(int tileX, int tileY, int stepsFromStart, Vector2D target) {
-        double pathDistance = stepsFromStart * (double) MazeCreator.RESIZING_FACTOR;
-        Vector2D tileCenter = new Vector2D(
+    private static Vector2D tileCenter(int tileX, int tileY) {
+        return new Vector2D(
                 tileX * MazeCreator.RESIZING_FACTOR + MazeCreator.RESIZING_FACTOR / 2.0,
                 tileY * MazeCreator.RESIZING_FACTOR + MazeCreator.RESIZING_FACTOR / 2.0);
-        return pathDistance + Vector2D.calculateEuclideanDistance(tileCenter, target);
     }
 
     private static int toTile(double coordinate) {

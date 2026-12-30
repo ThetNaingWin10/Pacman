@@ -197,6 +197,14 @@ public class Maze {
         this.heightTiles = heightTiles;
     }
 
+    public int getWidthTiles() {
+        return widthTiles;
+    }
+
+    public int getHeightTiles() {
+        return heightTiles;
+    }
+
     /**
      * Resets all renderables to starting state
      */
