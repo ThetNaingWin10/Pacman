@@ -24,6 +24,11 @@ public class Maze {
     private final Map<String, Boolean> isWall;
     private int numLives;
     private List<Observer> observers;
+    // Grid size in tiles, so pathfinding knows where the maze actually ends
+    // rather than treating the unbounded space outside it as open (nothing
+    // outside the maze is ever recorded in isWall).
+    private int widthTiles;
+    private int heightTiles;
 
     private static Maze instance;
 
@@ -67,7 +72,12 @@ public class Maze {
     }
 
     private static String formatCoordinates(int x, int y){
-        return String.format("(%d, %d)", x, y);
+        // Plain concatenation, not String.format: this is the hot path for
+        // every wall lookup, including the BFS pathfinding ghosts now use to
+        // pick their next move, and String.format's Formatter machinery is
+        // slow enough to dominate the running time of an automated
+        // playthrough that calls it millions of times.
+        return x + "," + y;
     }
 
     public List<Renderable> getRenderables() {
@@ -158,6 +168,36 @@ public class Maze {
     }
 
     /**
+     * Returns true if the given tile is not a wall. Tiles outside the
+     * generated maze are never explicitly recorded, so this also reports
+     * true for them - the maze's solid border keeps such coordinates
+     * unreachable from any search starting inside it, so this doesn't let
+     * pathfinding escape the maze.
+     *
+     * @param x tile X coordinate
+     * @param y tile Y coordinate
+     */
+    public boolean isOpen(int x, int y) {
+        if (widthTiles > 0 && (x < 0 || x >= widthTiles)) {
+            return false;
+        }
+        if (heightTiles > 0 && (y < 0 || y >= heightTiles)) {
+            return false;
+        }
+        return isWall.get(formatCoordinates(x, y)) == null;
+    }
+
+    /**
+     * Records the grid's size in tiles, so {@link #isOpen} can bound a
+     * search to the maze's actual extent instead of treating the unbounded
+     * space outside it as open.
+     */
+    public void setDimensions(int widthTiles, int heightTiles) {
+        this.widthTiles = widthTiles;
+        this.heightTiles = heightTiles;
+    }
+
+    /**
      * Resets all renderables to starting state
      */
     public void reset(){
@@ -178,5 +218,7 @@ public class Maze {
         pellets.clear();
         isWall.clear();
         pacman = null;
+        widthTiles = 0;
+        heightTiles = 0;
     }
 }

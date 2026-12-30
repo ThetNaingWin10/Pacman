@@ -7,6 +7,8 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import java.io.IOException;
 import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Plays the game's sound effects and theme jingle using javax.sound.sampled,
@@ -20,6 +22,13 @@ import java.net.URL;
  * threads outright, hanging the process after enough life losses. Clip is
  * pure-JVM and has no such pool, so one reused instance per sound, rewound
  * on each play, stays reliable no matter how many times it is retriggered.
+ *
+ * Clip.start() itself can still block in the native mixer for longer than
+ * expected under rapid replay (observed hanging an automated playthrough
+ * that eats pellets far faster than a human plays), so every play request
+ * is dispatched to a single background thread rather than run on the
+ * caller's thread - a slow or stuck native audio call then costs nothing
+ * more than a delayed or dropped sound, never a frozen game tick.
  */
 public final class SoundManager {
 
@@ -28,6 +37,12 @@ public final class SoundManager {
     private static final Clip GHOST_EATEN = loadClip("/sound/ghost_eaten.wav");
     private static final Clip DEATH = loadClip("/sound/death.wav");
     private static final Clip THEME = loadClip("/sound/theme.wav");
+
+    private static final ExecutorService PLAYER = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "sound-manager");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private SoundManager() {
     }
@@ -45,11 +60,13 @@ public final class SoundManager {
     }
 
     private static void replay(Clip clip) {
-        if (clip.isRunning()) {
-            clip.stop();
-        }
-        clip.setFramePosition(0);
-        clip.start();
+        PLAYER.submit(() -> {
+            if (clip.isRunning()) {
+                clip.stop();
+            }
+            clip.setFramePosition(0);
+            clip.start();
+        });
     }
 
     public static void playPelletEaten() {

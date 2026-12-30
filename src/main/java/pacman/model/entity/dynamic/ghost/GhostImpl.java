@@ -6,6 +6,7 @@ import pacman.model.entity.dynamic.physics.*;
 import pacman.model.level.Level;
 import pacman.model.maze.Maze;
 import pacman.model.maze.MazeCreator;
+import pacman.util.PathFinder;
 
 import java.util.*;
 
@@ -196,23 +197,39 @@ public class GhostImpl implements Ghost {
             return currentDirection;
         }
 
-        Map<Direction, Double> distances = new HashMap<>();
-
+        // ghosts never choose to reverse travel, unless it's the only option
+        Set<Direction> candidates = new HashSet<>();
         for (Direction direction : possibleDirections) {
-            // ghosts never choose to reverse travel, unless it's the only option
             if (direction != currentDirection.opposite()) {
-                distances.put(direction, Vector2D.calculateEuclideanDistance(this.kinematicState.getPotentialPosition(direction), this.targetLocation));
+                candidates.add(direction);
             }
         }
 
-        if (distances.isEmpty()) {
+        if (candidates.isEmpty()) {
             // Dead end: the only possible direction was reversing, so take it.
             return currentDirection.opposite();
         }
 
+        // Most ticks a ghost isn't at a real branch - it's mid-corridor with
+        // only one non-reverse direction available - so there's nothing to
+        // compare and no need to pathfind at all; this is also what keeps
+        // a full BFS from running on every single tick of every ghost.
+        if (candidates.size() == 1) {
+            return candidates.iterator().next();
+        }
+
         if (random.nextDouble() < RANDOM_MOVE_CHANCE) {
-            List<Direction> options = new ArrayList<>(distances.keySet());
+            List<Direction> options = new ArrayList<>(candidates);
             return options.get(random.nextInt(options.size()));
+        }
+
+        // Pathfind through the maze's open tiles rather than comparing
+        // straight-line distance, which has no notion of walls and can send
+        // a ghost bouncing into a dead end that's geometrically closer to
+        // its target but not actually reachable that way.
+        Map<Direction, Double> distances = new HashMap<>();
+        for (Direction direction : candidates) {
+            distances.put(direction, PathFinder.tileDistance(this.kinematicState.getPotentialPosition(direction), this.targetLocation));
         }
 
         if (this.ghostMode == GhostMode.FRIGHTENED) {

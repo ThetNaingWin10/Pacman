@@ -91,6 +91,7 @@ public class MazeCreator {
             // works for both static map files and freshly generated mazes.
             int mazeWidth = (gridLines.isEmpty() ? 0 : gridLines.get(0).length()) * RESIZING_FACTOR;
             int mazeHeight = gridLines.size() * RESIZING_FACTOR;
+            maze.setDimensions(gridLines.isEmpty() ? 0 : gridLines.get(0).length(), gridLines.size());
             Vector2D[] scatterCorners = {
                     new Vector2D(mazeWidth, 0),
                     new Vector2D(0, 0),
